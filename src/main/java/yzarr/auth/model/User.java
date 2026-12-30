@@ -14,6 +14,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -21,7 +22,7 @@ import yzarr.auth.model.enums.AuthProvider;
 import yzarr.auth.model.enums.Role;
 
 @Entity
-@Table(name = "users")
+@Table(name = "users", uniqueConstraints = @UniqueConstraint(columnNames = {"provider", "provider_subject"}))
 @Getter
 @Setter
 @NoArgsConstructor
@@ -34,15 +35,17 @@ public class User {
     @Column(nullable = false)
     private String username;
 
-    @Column(nullable = false)
     private String passwordHash;
+
+    @Column(name = "provider_subject", updatable = false)
+    private String providerSubject;
 
     @Column(nullable = false, unique = true)
     private String email;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private AuthProvider provider;
+    private AuthProvider provider = AuthProvider.LOCAL;
 
     @CreationTimestamp
     @Column(updatable = false, nullable = false)

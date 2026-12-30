@@ -18,7 +18,7 @@ public class ValidPasswordStage implements AuthStage {
     }
 
     public static void validatePassword(String password, int minLength) {
-        if (password == null) {
+        if (password == null || password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
             throw new AuthException(ErrorCode.INVALID_CREDENTIALS);
         }
 

@@ -1,6 +1,7 @@
 package yzarr.auth.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -63,6 +64,7 @@ public class AuthOrchestrator {
                 .build());
     }
 
+    @Transactional
     public void refresh(HttpServletResponse response, HttpServletRequest request) {
         refreshPipeline.execute(AuthContext.builder()
                 .request(request)
@@ -79,6 +81,7 @@ public class AuthOrchestrator {
                 .build());
     }
 
+    @Transactional
     public void verifyEmail(String token) {
         verifyEmailPipeline.execute(AuthContext.builder()
                 .token(token)
@@ -86,6 +89,7 @@ public class AuthOrchestrator {
                 .build());
     }
 
+    @Transactional
     public void verify2fa(String token) {
         verify2faPipeline.execute(AuthContext.builder()
                 .token(token)
@@ -93,6 +97,7 @@ public class AuthOrchestrator {
                 .build());
     }
 
+    @Transactional
     public void check2faStatus(HttpServletRequest request, HttpServletResponse response) {
         check2faPipeline.execute(AuthContext.builder()
                 .request(request)
@@ -101,6 +106,7 @@ public class AuthOrchestrator {
                 .build());
     }
 
+    @Transactional
     public void logout(HttpServletResponse response, HttpServletRequest request) {
         logoutPipeline.execute(AuthContext.builder()
                 .response(response)
@@ -117,6 +123,7 @@ public class AuthOrchestrator {
                 .build());
     }
 
+    @Transactional
     public void confirmPasswordReset(String token, String newPassword) {
         confirmPasswordReset.execute(AuthContext.builder()
                 .token(token)
@@ -126,6 +133,7 @@ public class AuthOrchestrator {
                 .build());
     }
 
+    @Transactional
     public void changePassword(String email, String password, String newPassword, HttpServletRequest request) {
         changePassword.execute(AuthContext.builder()
                 .request(request)

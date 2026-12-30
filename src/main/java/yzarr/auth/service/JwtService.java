@@ -65,7 +65,14 @@ public class JwtService {
      * passed to generateToken).
      */
     public String extractSubject(String token) {
-        String claim = extractClaim(token, Claims::getSubject);
+        String claim;
+        try {
+            claim = extractClaim(token, Claims::getSubject);
+        } catch (ExpiredJwtException ex) {
+            throw new TokenException(TokenType.ACCESS_TOKEN, TokenFailureReason.EXPIRED);
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new TokenException(TokenType.ACCESS_TOKEN, TokenFailureReason.INVALID);
+        }
         if (claim == null) {
             throw new TokenException(TokenType.ACCESS_TOKEN, TokenFailureReason.INVALID);
         }
@@ -94,23 +101,8 @@ public class JwtService {
      * @param expectedSubject
      */
     public void validateToken(String token, String expectedSubject) {
-        try {
-            String subject = extractSubject(token);
-
-            if (!subject.equals(expectedSubject)) {
-                throw new TokenException(
-                        TokenType.ACCESS_TOKEN,
-                        TokenFailureReason.INVALID);
-            }
-
-        } catch (ExpiredJwtException e) {
-            throw new TokenException(
-                    TokenType.ACCESS_TOKEN,
-                    TokenFailureReason.EXPIRED);
-        } catch (JwtException e) {
-            throw new TokenException(
-                    TokenType.ACCESS_TOKEN,
-                    TokenFailureReason.INVALID);
+        if (!extractSubject(token).equals(expectedSubject)) {
+            throw new TokenException(TokenType.ACCESS_TOKEN, TokenFailureReason.INVALID);
         }
     }
 }

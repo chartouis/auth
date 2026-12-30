@@ -2,6 +2,7 @@ package yzarr.auth.core;
 
 import java.io.IOException;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
@@ -13,6 +14,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import yzarr.auth.AuthProperties;
+import yzarr.auth.model.AuthException;
+import yzarr.auth.model.enums.ErrorCode;
 import yzarr.auth.model.User;
 import yzarr.auth.pipeline.AuthContext;
 import yzarr.auth.pipeline.AuthPipeline;
@@ -32,19 +35,22 @@ public class OauthSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
             Authentication authentication) throws IOException, ServletException {
-        try {
-            OidcUser oidcUser = (OidcUser) authentication.getPrincipal();
-            log.info("OAuth login success: email={}", oidcUser.getEmail());
-            User user = userService.findUser(oidcUser.getEmail());
-            AuthPipeline pipeline = new AuthPipeline().add(refreshTokenIssueStage).add(accessTokenIssueStage);
-            pipeline.execute(AuthContext.builder().props(props).user(user).response(response).build());
-            clearAuthenticationAttributes(request);
-
-            getRedirectStrategy().sendRedirect(request, response, props.getOauthRedirectUrl());
-        } catch (Exception ex) {
-            log.error("OAuth success handler failed unexpectedly", ex);
-            throw ex;
+        if (!(authentication.getPrincipal() instanceof OidcUser oidcUser)) {
+            GlobalExceptionHandler.write(response, request, ErrorCode.INVALID_CREDENTIALS);
+            return;
         }
+        var token = oidcUser.getIdToken();
+        User user;
+        try {
+            user = userService.resolveGoogleUser(token.getSubject(), token.getEmail(), oidcUser.getFullName());
+        } catch (AuthException | DataIntegrityViolationException ex) {
+            log.warn("Google sign-in declined during account resolution");
+            GlobalExceptionHandler.write(response, request, ErrorCode.INVALID_CREDENTIALS);
+            return;
+        }
+        AuthPipeline pipeline = new AuthPipeline().add(refreshTokenIssueStage).add(accessTokenIssueStage);
+        pipeline.execute(AuthContext.builder().props(props).user(user).response(response).build());
+        clearAuthenticationAttributes(request);
+        getRedirectStrategy().sendRedirect(request, response, props.getOauthRedirectUrl());
     }
-
 }

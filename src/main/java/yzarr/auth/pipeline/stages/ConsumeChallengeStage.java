@@ -33,10 +33,14 @@ public class ConsumeChallengeStage implements AuthStage {
         if (challenge.getStatus() != VerificationTokenStatus.VERIFIED) {
             throw new TokenException(TokenType.CHALLENGE, TokenFailureReason.INVALID);
         }
+        if (!context.getProps().allowsSession(challenge.getUser())) {
+            throw new TokenException(TokenType.CHALLENGE, TokenFailureReason.INVALID);
+        }
         challenge.setStatus(VerificationTokenStatus.CONSUMED);
         context.setUser(challenge.getUser());
         context.setRememberMe(Boolean.parseBoolean(challenge.getMetadata()));
         tokenService.save(challenge);
+        cookieService.clearCookie(TokenType.CHALLENGE, context.getResponse());
         log.debug("Challenge consumed: userId={}", challenge.getUser().getId());
         return context;
     }

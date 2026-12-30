@@ -21,7 +21,7 @@ public class ValidEmailStage implements AuthStage {
     }
 
     private void validateEmail(String email) {
-        if (email == null || !EMAIL_PATTERN.matcher(email).matches()) {
+        if (email == null || email.length() > 255 || !EMAIL_PATTERN.matcher(email).matches()) {
             throw new AuthException(ErrorCode.INVALID_EMAIL_FORMAT);
         }
     }

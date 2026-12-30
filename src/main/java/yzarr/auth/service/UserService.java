@@ -2,8 +2,10 @@ package yzarr.auth.service;
 
 import java.util.Optional;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import yzarr.auth.AuthProperties;
 import yzarr.auth.model.AuthException;
@@ -44,36 +46,58 @@ public class UserService {
     }
 
     public User createUser(String email, String password) {
+        if (!props.isLocalAuth()) {
+            throw new AuthException(ErrorCode.INVALID_CREDENTIALS);
+        }
         existsAndThrow(email);
         String passwordHash = encoder.encode(password);
         User user = new User(email, passwordHash);
         user.setProvider(AuthProvider.LOCAL);
         user.setEmailVerified(!props.isEmailVerification());
-        return userRepo.save(user);
+        try {
+            return userRepo.save(user);
+        } catch (DataIntegrityViolationException ex) {
+            if (exists(email)) {
+                throw new AuthException(ErrorCode.EMAIL_ALREADY_EXISTS);
+            }
+            throw ex;
+        }
     }
 
-    public User createUserOauth(String email, String username, AuthProvider provider) {
-        User user;
-        if (username != null) {
-            user = new User(email, "oauth_default_password", username);
+    @Transactional
+    public User resolveGoogleUser(String subject, String email, String name) {
+        User user = userRepo.findByProviderAndProviderSubject(AuthProvider.GOOGLE, subject).orElse(null);
+        if (user != null && !user.isActive()) {
+            throw new AuthException(ErrorCode.INVALID_CREDENTIALS);
+        }
+        if (user != null && email.equals(user.getEmail())) {
+            return user;
+        }
+        // An email match alone never authorizes linking two identities.
+        existsAndThrow(email);
+        if (user == null) {
+            user = new User(email, null);
+            if (name != null && !name.isBlank()) {
+                user.setUsername(name);
+            }
+            user.setProvider(AuthProvider.GOOGLE);
+            user.setProviderSubject(subject);
         } else {
-            user = new User(email, "oauth_default_password");
+            user.setEmail(email);
         }
-        user.setProvider(provider);
         user.setEmailVerified(true);
-        return userRepo.save(user);
+        return userRepo.saveAndFlush(user);
     }
 
-    // Used for oauth login
-    public void verifyEmailIfNot(String email) {
-        Optional<User> ouser = userRepo.findByEmail(email);
-        if (ouser.isEmpty()) {
-            throw new AuthException(ErrorCode.UNEXPECTED_ERROR);
-        }
-        User user = ouser.get();
-        if (!user.isEmailVerified()) {
-            user.setEmailVerified(true);
-            userRepo.save(user);
+    public User findLocalUser(String email) {
+        User user = findUser(email);
+        requireLocal(user);
+        return user;
+    }
+
+    private void requireLocal(User user) {
+        if (!props.isLocalAuth() || user.getProvider() != AuthProvider.LOCAL || !user.isActive()) {
+            throw new AuthException(ErrorCode.INVALID_CREDENTIALS);
         }
     }
 
@@ -82,12 +106,14 @@ public class UserService {
     }
 
     public void matches(String raw, User user) {
+        requireLocal(user);
         if (!matches(raw, user.getPasswordHash())) {
             throw new AuthException(ErrorCode.INVALID_CREDENTIALS);
         }
     }
 
     public User changePassword(User user, String newPassword) {
+        requireLocal(user);
         user.setPasswordHash(encoder.encode(newPassword));
         return userRepo.save(user);
     }

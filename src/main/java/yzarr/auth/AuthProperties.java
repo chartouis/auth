@@ -2,14 +2,19 @@ package yzarr.auth;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import yzarr.auth.model.User;
 
 @ConfigurationProperties(prefix = "yzarr.auth")
-@Data
+@Getter
+@Setter
 public class AuthProperties {
 
     // Must be changed in application.properties
-    private String jwtSecret = "default";
+    private String jwtSecret;
+    private int requestsPerMinute = 60;
+    private int attemptsPerMinute = 10;
 
     // RememberMe
     private Long refreshTokenExpiryMs = 1000L * 60L * 60L * 24L * 30L; // 30 days
@@ -29,6 +34,7 @@ public class AuthProperties {
 
     // if true, then email verification should also be true
     private boolean twoFa = false;
+    private boolean localAuth = true;
     private boolean oauth = false;
 
     // Cookie attributes
@@ -47,10 +53,18 @@ public class AuthProperties {
     private short minPasswordLength = 8;
 
     // SMTP credentials
-    private String appUsername = "default@gmail.com";
-    private String appPassword = "default";
+    private String appUsername;
+    private String appPassword;
+    private String mailFrom;
 
     private String smtpHost = "smtp.gmail.com";
     private int smtpPort = 587;
     private boolean mailDebug = false;
+
+    public boolean allowsSession(User user) {
+        return user.isActive() && switch (user.getProvider()) {
+            case LOCAL -> localAuth;
+            case GOOGLE -> oauth && user.getProviderSubject() != null;
+        };
+    }
 }

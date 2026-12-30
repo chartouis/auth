@@ -101,13 +101,11 @@ public class AuthPipelineFactory {
     }
 
     public AuthPipeline createRefresh() {
-        AuthPipeline pipeline = new AuthPipeline()
-                .add(verifyRefreshTokenStage)
-                .add(accessTokenIssueStage);
+        AuthPipeline pipeline = new AuthPipeline().add(verifyRefreshTokenStage);
         if (authProperties.isRefreshTokenRotation()) {
             pipeline.add(refreshTokenRotationStage);
         }
-        return pipeline;
+        return pipeline.add(accessTokenIssueStage);
     }
 
     public AuthPipeline createSendEmailVerification() {

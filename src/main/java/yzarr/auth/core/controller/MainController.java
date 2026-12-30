@@ -1,35 +1,27 @@
 package yzarr.auth.core.controller;
 
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import yzarr.auth.model.requests.LoginRequest;
-import yzarr.auth.model.requests.RegisterRequest;
 import yzarr.auth.service.AuthOrchestrator;
-
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
 
 @RestController
 @RequestMapping("/auth")
-@Slf4j
 @RequiredArgsConstructor
 public class MainController {
 
     private final AuthOrchestrator authOrchestrator;
 
-    @PostMapping("/register")
-    public void register(@RequestBody RegisterRequest req) {
-        authOrchestrator.register(req.getEmail(), req.getPassword());
-    }
-
-    @PostMapping("/login")
-    public void login(@RequestBody LoginRequest req, HttpServletRequest request, HttpServletResponse response) {
-        authOrchestrator.login(req.getEmail(), req.getPassword(), req.isRememberMe(), request, response);
+    @GetMapping(value = "/csrf", produces = "text/plain")
+    public String csrf(CsrfToken token, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
+        return token.getToken();
     }
 
     @PostMapping("/refresh")

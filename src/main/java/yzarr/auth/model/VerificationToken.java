@@ -37,7 +37,7 @@ public class VerificationToken {
     @Column(nullable = false, unique = true, updatable = false, length = 255)
     private String tokenHash;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 

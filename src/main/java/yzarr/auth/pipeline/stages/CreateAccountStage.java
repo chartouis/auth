@@ -19,7 +19,7 @@ public class CreateAccountStage implements AuthStage {
     public AuthContext process(AuthContext context) {
 
         context.setUser(userService.createUser(context.getEmail(), context.getPassword()));
-        log.info("User registered: email={}", context.getEmail());
+        log.info("Local user registered");
 
         return context;
     }

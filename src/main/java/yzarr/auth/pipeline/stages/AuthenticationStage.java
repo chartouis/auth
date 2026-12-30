@@ -21,7 +21,7 @@ public class AuthenticationStage implements AuthStage {
         try {
             userService.matches(context.getPassword(), context.getUser());
         } catch (AuthException ex) {
-            log.warn("Credential mismatch for email={}", context.getEmail());
+            log.debug("Invalid local credentials");
             throw ex;
         }
         return context;

@@ -13,6 +13,7 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
+@org.springframework.data.jpa.repository.config.EnableJpaRepositories("yzarr.auth.repo")
 public class TestJpaInfra {
 
     @Bean

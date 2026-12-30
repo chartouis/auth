@@ -1,5 +1,7 @@
 package yzarr.auth.core;
 
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -12,10 +14,17 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import yzarr.auth.AuthProperties;
+import yzarr.auth.model.enums.ErrorCode;
 
 @Configuration
 @EnableWebSecurity
@@ -40,7 +49,9 @@ public class SecurityConfiguration {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, AuthRateLimiter limiter,
+            UrlBasedCorsConfigurationSource corsConfigurationSource,
+            ObjectProvider<ClientRegistrationRepository> clients) throws Exception {
 
         if (!props.isEnableAuth()) {
             http
@@ -49,10 +60,19 @@ public class SecurityConfiguration {
             return http.build();
         }
 
-        http
-                .cors(AbstractHttpConfigurer::disable)
-                .csrf(AbstractHttpConfigurer::disable) // .csrf(csrf -> csrf.disable())
+        AuthSettings.validate(props, clients.getIfAvailable());
+        CookieCsrfTokenRepository csrfTokens = new CookieCsrfTokenRepository();
+        csrfTokens.setCookieCustomizer(cookie -> cookie.httpOnly(true).secure(props.isSecure())
+                .sameSite(props.getSameSite()).path("/"));
 
+        http
+                .cors(cors -> cors.configurationSource(corsConfigurationSource))
+                .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens))
+                .logout(AbstractHttpConfigurer::disable)
+                .exceptionHandling(errors -> errors.accessDeniedHandler((request, response, ex) ->
+                        GlobalExceptionHandler.write(response, request,
+                                ex instanceof CsrfException ? ErrorCode.CSRF_INVALID : ErrorCode.FORBIDDEN)))
+                .addFilterBefore(new RateLimitFilter(limiter), CsrfFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/**")
                         .permitAll()
@@ -64,13 +84,19 @@ public class SecurityConfiguration {
 
         if (props.isOauth()) {
             http.oauth2Login(oauth -> oauth
-                    .userInfoEndpoint(u -> u.oidcUserService(customOidcUserService))
+                    .userInfoEndpoint(u -> u.oidcUserService(customOidcUserService)
+                            .userService(request -> {
+                                throw new OAuth2AuthenticationException("openid_required");
+                            }))
+                    .failureHandler((request, response, ex) ->
+                            GlobalExceptionHandler.write(response, request, ErrorCode.INVALID_CREDENTIALS))
                     .successHandler(oauthSuccessHandler));
         }
         return http.build();
     }
 
     @Bean
+    @ConditionalOnProperty(name = "yzarr.auth.local-auth", havingValue = "true", matchIfMissing = true)
     public AuthenticationProvider authenticationProvider() {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(encoder);
@@ -78,6 +104,7 @@ public class SecurityConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(name = "yzarr.auth.local-auth", havingValue = "true", matchIfMissing = true)
     public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();
     }

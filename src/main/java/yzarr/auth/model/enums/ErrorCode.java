@@ -7,6 +7,10 @@ import lombok.Getter;
 @AllArgsConstructor
 public enum ErrorCode {
 
+    RATE_LIMITED(429, "Too many requests. Try again later."),
+    FORBIDDEN(403, "Access denied"),
+    CSRF_INVALID(403, "Missing or invalid CSRF token"),
+    INVALID_REQUEST(400, "Invalid request"),
     INVALID_CREDENTIALS(401, "Email or Password are invalid"),
     PASSWORD_IS_TOO_SHORT(400, "Password is too short"),
     INVALID_CHARACTERS(400, "Password has invalid characters"),

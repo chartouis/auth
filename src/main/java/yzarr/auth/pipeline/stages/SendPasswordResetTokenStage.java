@@ -18,7 +18,7 @@ public class SendPasswordResetTokenStage implements AuthStage {
 
     @Override
     public AuthContext process(AuthContext context) {
-        context.setUser(userService.findUser(context.getEmail()));
+        context.setUser(userService.findLocalUser(context.getEmail()));
         String token = tokenService.generatePasswordResetToken(context.getUser());
         mailService.sendTokenEmail(TokenType.PASSWORD_RESET, token, context.getEmail(), "/auth/verify/password-reset");
         return context;

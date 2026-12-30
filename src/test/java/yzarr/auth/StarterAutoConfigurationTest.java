@@ -24,10 +24,23 @@ class StarterAutoConfigurationTest {
                     .getDefaultListableBeanFactory()
                     .setAllowBeanDefinitionOverriding(true))
             .withPropertyValues(
-                    // required for JwtService usage at runtime (but bean creation doesn't decode)
                     "yzarr.auth.jwt-secret=dGVzdHNlY3JldGtleXRlc3RzZWNyZXRrZXl0ZXN0c2VjcmV0a2V5dGVzdA==",
                     "yzarr.auth.frontend-url=http://localhost:3000",
                     "yzarr.auth.secure=false");
+
+    @Test
+    void enabledAuthRequiresAtLeastOneLoginMethod() {
+        contextRunner.withPropertyValues("yzarr.auth.local-auth=false", "yzarr.auth.oauth=false")
+                .run(ctx -> assertThat(ctx.getStartupFailure())
+                        .hasRootCauseMessage("Enable yzarr.auth.local-auth or yzarr.auth.oauth when auth is enabled"));
+    }
+
+    @Test
+    void rejectShortSigningKeysBeforeServingRequests() {
+        contextRunner.withPropertyValues("yzarr.auth.jwt-secret=YWJj")
+                .run(ctx -> assertThat(ctx.getStartupFailure())
+                        .hasRootCauseMessage("yzarr.auth.jwt-secret must be Base64 encoding at least 32 random bytes"));
+    }
 
     @Test
     void contextLoads_andCoreBeansPresent_andDefaultsOk() {

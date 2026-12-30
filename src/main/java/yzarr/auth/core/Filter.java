@@ -1,26 +1,28 @@
 package yzarr.auth.core;
 
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import yzarr.auth.model.TokenException;
-import yzarr.auth.service.CookieService;
-import yzarr.auth.service.JwtService;
+import java.io.IOException;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
-import java.io.IOException;
-
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import yzarr.auth.model.TokenException;
+import yzarr.auth.model.enums.TokenFailureReason;
+import yzarr.auth.model.enums.TokenType;
+import yzarr.auth.service.CookieService;
+import yzarr.auth.service.JwtService;
 
 @Component
 @Slf4j
@@ -66,14 +68,15 @@ public class Filter extends OncePerRequestFilter {
             SecurityContextHolder.getContext().setAuthentication(authToken);
 
             log.debug("Successful auth for userId={}", userId);
-            filterChain.doFilter(request, response);
-
+        } catch (UsernameNotFoundException | IllegalArgumentException ex) {
+            exceptionResolver.resolveException(request, response, null,
+                    new TokenException(TokenType.ACCESS_TOKEN, TokenFailureReason.INVALID));
+            return;
         } catch (TokenException ex) {
-            log.warn("TokenException in filter: type={} reason={}", ex.getType(), ex.getReason());
+            log.debug("TokenException in filter: type={} reason={}", ex.getType(), ex.getReason());
             exceptionResolver.resolveException(request, response, null, ex);
-        } catch (Exception ex) {
-            log.error("Unexpected exception in auth filter", ex);
-            exceptionResolver.resolveException(request, response, null, ex);
+            return;
         }
+        filterChain.doFilter(request, response);
     }
 }

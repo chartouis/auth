@@ -12,6 +12,7 @@ import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import yzarr.auth.AuthProperties;
 import yzarr.auth.model.enums.TokenType;
 
 @Service
@@ -19,6 +20,7 @@ import yzarr.auth.model.enums.TokenType;
 @Slf4j
 public class MailService {
     private final JavaMailSender javaMailSender;
+    private final AuthProperties props;
 
     @Async("mailTaskExecutor")
     public void sendEmailVerificationMessage(String token, String to, String path) {
@@ -35,25 +37,28 @@ public class MailService {
             MimeMessage message = javaMailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
 
-            helper.setFrom("noreply@yzarr.com");
+            helper.setFrom(props.getMailFrom() == null ? props.getAppUsername() : props.getMailFrom());
             helper.setTo(to);
-            helper.setSubject("Email verification");
+            helper.setSubject(switch (tokenType) {
+                case TWO_FACTOR -> "Confirm your sign-in";
+                case PASSWORD_RESET -> "Reset your password";
+                default -> "Verify your email";
+            });
             helper.setText(html, true);
 
             javaMailSender.send(message);
-            log.info("Mail sent: to={} tokenType={}", to, tokenType);
+            log.info("Mail sent: tokenType={}", tokenType);
 
-        } catch (MessagingException e) {
-            log.warn("Mail send failed: to={} tokenType={}", to, tokenType, e);
-            throw new RuntimeException(e);
+        } catch (MessagingException | org.springframework.mail.MailException e) {
+            log.error("Mail send failed: tokenType={} reason={}", tokenType, e.getClass().getSimpleName());
         }
     }
 
     private String buildVerificationLink(String token, String path) {
         return UriComponentsBuilder
-                .fromUri(URI.create("http://localhost:9001"))
+                .fromUri(URI.create(props.getFrontendUrl()))
                 .path(path)
-                .queryParam("token", token)
+                .fragment("token=" + token)
                 .build()
                 .toUriString();
     }
@@ -62,7 +67,7 @@ public class MailService {
         return """
                 <html>
                     <body>
-                        <p>Email verification request</p>
+                        <p>Use this link to complete your request.</p>
                         <p>
                             <a href="%s">Click here to continue</a>
                         </p>

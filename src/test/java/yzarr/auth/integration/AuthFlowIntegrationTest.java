@@ -2,6 +2,9 @@ package yzarr.auth.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -20,6 +23,7 @@ import yzarr.auth.model.requests.ChangePasswordRequest;
 import yzarr.auth.model.requests.LoginRequest;
 import yzarr.auth.model.requests.RegisterRequest;
 
+@org.springframework.test.context.TestPropertySource(properties = "yzarr.auth.requests-per-minute=500")
 class AuthFlowIntegrationTest extends BaseIntegrationTest {
 
     @LocalServerPort
@@ -33,6 +37,15 @@ class AuthFlowIntegrationTest extends BaseIntegrationTest {
             public boolean hasError(ClientHttpResponse response) {
                 return false;
             }
+        });
+        var csrf = rt.getForEntity("/auth/csrf", String.class);
+        assertThat(csrf.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String cookie = cookieHeaderValue(csrf.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
+        rt.getInterceptors().add((req, body, execution) -> {
+            String previous = req.getHeaders().getFirst(HttpHeaders.COOKIE);
+            req.getHeaders().set(HttpHeaders.COOKIE, previous == null ? cookie : previous + "; " + cookie);
+            req.getHeaders().set("X-XSRF-TOKEN", csrf.getBody());
+            return execution.execute(req, body);
         });
         return rt;
     }
@@ -156,6 +169,37 @@ class AuthFlowIntegrationTest extends BaseIntegrationTest {
 
         assertThat(refreshResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(refreshResp.getHeaders().get(HttpHeaders.SET_COOKIE).toString()).contains("ACCESS_TOKEN");
+    }
+
+    @Test
+    void simultaneousRefreshRotatesOnlyOnce() {
+        RegisterRequest request = new RegisterRequest();
+        request.setEmail("rotation@test.com");
+        request.setPassword("Password123!");
+        rest().postForEntity("/auth/register", request, Void.class);
+        var login = rest().postForEntity("/auth/login", request, Void.class);
+        var refresh = login.getHeaders().get(HttpHeaders.SET_COOKIE).stream()
+                .filter(h -> h.startsWith("REFRESH_TOKEN=")).findFirst().orElseThrow();
+        var start = new CountDownLatch(1);
+        java.util.function.Supplier<ResponseEntity<Void>> rotate = () -> {
+            var client = rest();
+            var headers = new HttpHeaders();
+            headers.add(HttpHeaders.COOKIE, cookieHeaderValue(refresh));
+            try {
+                start.await();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(ex);
+            }
+            return client.postForEntity("/auth/refresh", new HttpEntity<>(headers), Void.class);
+        };
+        var first = CompletableFuture.supplyAsync(rotate);
+        var second = CompletableFuture.supplyAsync(rotate);
+        start.countDown();
+        var responses = java.util.List.of(first.join(), second.join());
+        assertThat(responses).extracting(r -> r.getStatusCode().value()).containsExactlyInAnyOrder(200, 409);
+        assertThat(responses.stream().filter(r -> r.getStatusCode().isError()).findFirst().orElseThrow()
+                .getHeaders().get(HttpHeaders.SET_COOKIE)).isNullOrEmpty();
     }
 
     @Test
