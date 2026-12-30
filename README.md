@@ -4,6 +4,75 @@ A plug-and-play authentication starter for Spring Boot applications. Drop it int
 
 > Version 0.0.2 changes the database schema, CSRF requirements and email confirmation requests. See [Installation](#installation) before upgrading.
 
+## Quick Start
+
+Try either sign-in method in a new **Java 25, Spring Boot 4.0.5** app with Gradle dependency management. This local demo uses an in-memory H2 database. Accounts disappear when you stop the app. For persistent storage, follow [Installation](#installation).
+
+### Set up once
+
+1. In this repository, run `bash gradlew publishToMavenLocal`.
+2. In your app, add these entries to `build.gradle`. Keep the standard `@SpringBootApplication` class.
+
+```groovy
+repositories {
+    mavenLocal { content { includeGroup 'yzarr' } }
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'yzarr:yzarr-spring-boot-starter-auth:0.0.2'
+    runtimeOnly 'com.h2database:h2'
+}
+```
+
+3. Add these local settings to `src/main/resources/application.properties`. Use `secure=false` only for local HTTP.
+
+```properties
+spring.datasource.url=jdbc:h2:mem:authdemo
+yzarr.auth.jwt-secret=${JWT_SECRET}
+yzarr.auth.frontend-url=http://localhost:5173
+yzarr.auth.secure=false
+```
+
+4. In your app's terminal, run `export JWT_SECRET="$(openssl rand -base64 32)"`. Choose one option below.
+
+### Option A — Email and password
+
+This is the default. Run `bash gradlew bootRun` in your app. From a page at `http://localhost:5173`, run this in the browser console to register, sign in and call a protected endpoint.
+
+```js
+const api = "http://localhost:8080";
+const csrf = await fetch(api + "/auth/csrf", { credentials: "include" });
+const headers = { "Content-Type": "application/json", "X-XSRF-TOKEN": await csrf.text() };
+const body = JSON.stringify({ email: "demo@example.com", password: "DemoPassword123!" });
+
+for (const path of ["/auth/register", "/auth/login", "/api/test"]) {
+  const res = await fetch(api + path, { method: "POST", credentials: "include", headers, body });
+  console.log(path, res.status); // Expect 200 for all three on a fresh database.
+}
+```
+
+### Option B — Google only
+
+In your Google OAuth web client, register `http://localhost:8080/login/oauth2/code/google` as an authorized redirect URI. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the backend environment. Append these properties and run `bash gradlew bootRun`.
+
+```properties
+yzarr.auth.local-auth=false
+yzarr.auth.oauth=true
+spring.security.oauth2.client.registration.google.client-id=${GOOGLE_CLIENT_ID}
+spring.security.oauth2.client.registration.google.client-secret=${GOOGLE_CLIENT_SECRET}
+spring.security.oauth2.client.registration.google.scope=openid,email,profile
+```
+
+Add one link to your frontend at `http://localhost:5173`. The first sign-in creates an account. Later sign-ins reuse it and return you to the frontend.
+
+```html
+<a href="http://localhost:8080/oauth2/authorization/google">Continue with Google</a>
+```
+
+For either option, see [browser requests](#5-make-authenticated-browser-requests) for cookies, CSRF and logout.
+
 ---
 
 ## What it does
