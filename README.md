@@ -2,31 +2,27 @@
 
 A plug-and-play authentication starter for Spring Boot applications. Drop it into your project and get JWT-based auth, OAuth2 login, and 2FA out of the box.
 
-> Version 0.0.2 changes the database schema, CSRF requirements and email confirmation requests. See [Installation](#installation) before upgrading.
-
 ## Quick Start
 
 Try either sign-in method in a new **Java 25, Spring Boot 4.0.5** app with Gradle dependency management. This local demo uses an in-memory H2 database. Accounts disappear when you stop the app. For persistent storage, follow [Installation](#installation).
 
 ### Set up once
 
-1. In this repository, run `bash gradlew publishToMavenLocal`.
-2. In your app, add these entries to `build.gradle`. Keep the standard `@SpringBootApplication` class.
+1. In your app, add these entries to `build.gradle`. Keep the standard `@SpringBootApplication` class.
 
 ```groovy
 repositories {
-    mavenLocal { content { includeGroup 'yzarr' } }
     mavenCentral()
 }
 
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
-    implementation 'yzarr:yzarr-spring-boot-starter-auth:0.0.2'
+    implementation 'io.github.chartouis:yzarr-spring-boot-starter-auth:0.0.2'
     runtimeOnly 'com.h2database:h2'
 }
 ```
 
-3. Add these local settings to `src/main/resources/application.properties`. Use `secure=false` only for local HTTP.
+2. Add these local settings to `src/main/resources/application.properties`. Use `secure=false` only for local HTTP.
 
 ```properties
 spring.datasource.url=jdbc:h2:mem:authdemo
@@ -35,7 +31,7 @@ yzarr.auth.frontend-url=http://localhost:5173
 yzarr.auth.secure=false
 ```
 
-4. In your app's terminal, run `export JWT_SECRET="$(openssl rand -base64 32)"`. Choose one option below.
+3. In your app's terminal, run `export JWT_SECRET="$(openssl rand -base64 32)"`. Choose one option below.
 
 ### Option A — Email and password
 
@@ -71,7 +67,7 @@ Add one link to your frontend at `http://localhost:5173`. The first sign-in crea
 <a href="http://localhost:8080/oauth2/authorization/google">Continue with Google</a>
 ```
 
-For either option, see [browser requests](#5-make-authenticated-browser-requests) for cookies, CSRF and logout.
+For either option, see [browser requests](#4-make-authenticated-browser-requests) for cookies, CSRF and logout.
 
 ---
 
@@ -95,19 +91,14 @@ Out of the box you get:
 
 ## Installation
 
-Version `0.0.2` targets Java 25 and Spring Boot 4.0.5 with Spring MVC and JPA. Use a standard `@SpringBootApplication` at the root of your application's packages. The starter registers its own packages alongside yours. It supplies the default security chain, so remove any competing catch-all chain. No Boot exclusions or manual starter imports are needed.
+For a Spring MVC application with JPA, use a standard `@SpringBootApplication` at the root of your application's packages. The starter registers its own packages alongside yours. It supplies the default security chain, so remove any competing catch-all chain. No Boot exclusions or manual starter imports are needed.
 
-### 1. Publish locally
-
-From the starter checkout with JDK 25 selected, run `bash gradlew publishToMavenLocal`. Run it again after changing the library. For CI or teammates, publish the same artifact to a shared repository accessible to those builds.
-
-### 2. Add the dependency
+### 1. Add the dependency
 
 In the consumer's `build.gradle` with Spring Boot dependency management enabled, use the following configuration.
 
 ```groovy
 repositories {
-    mavenLocal { content { includeGroup 'yzarr' } }
     mavenCentral()
 }
 
@@ -115,11 +106,11 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     runtimeOnly 'org.postgresql:postgresql'
-    implementation 'yzarr:yzarr-spring-boot-starter-auth:0.0.2'
+    implementation 'io.github.chartouis:yzarr-spring-boot-starter-auth:0.0.2'
 }
 ```
 
-### 3. Configure the consuming application
+### 2. Configure the consuming application
 
 Generate a persistent per-environment signing key once with `openssl rand -base64 32`. Store it as `JWT_SECRET` in a secret store and share it across replicas. Changing it invalidates access tokens.
 
@@ -135,16 +126,16 @@ yzarr.auth.frontend-url=https://app.example.com
 
 Use the frontend origin without a trailing slash. For loopback development only, set `yzarr.auth.frontend-url=http://localhost:5173` and `yzarr.auth.secure=false` when using HTTP. Keep the frontend and backend on the same site for the default Strict cookies. Use the same hostname on both local ports. Serve protected endpoints under `/api` because that is the access cookie's path.
 
-### 4. Prepare PostgreSQL
+### 3. Prepare PostgreSQL
 
-The starter ships [versioned SQL](src/main/resources/yzarr/auth/postgresql) outside automatic migration discovery. Run the scripts through your application's migration process once, in order, before starting with `ddl-auto=validate`. Use your own migration numbering if necessary.
+The starter ships [SQL migrations](src/main/resources/yzarr/auth/postgresql) outside automatic migration discovery. Run the scripts through your application's migration process once, in order, before starting with `ddl-auto=validate`. Use your own migration numbering if necessary.
 
 - For an empty schema, apply `V1__auth_tables.sql` and `V2__google_identity.sql`.
-- For the original 0.0.1 PostgreSQL tables, back up the database, compare your schema to V1 and apply only V2 if it matches. V2 clears Google password hashes. Backfill `provider_subject` for existing Google rows from verified Google subject IDs before enabling sign-in. An email address alone cannot establish that mapping.
+- For existing PostgreSQL tables, back up the database, compare your schema to V1 and apply only V2 if it matches. V2 clears Google password hashes. Backfill `provider_subject` for existing Google rows from verified Google subject IDs before enabling sign-in. An email address alone cannot establish that mapping.
 - The starter owns `users`, `refresh_tokens` and `verification_tokens`. Resolve any name conflicts before applying the scripts. The scripts assume Spring's default column names.
 - For a throwaway database only, Hibernate's `create-drop` can create tables directly from the entities.
 
-### 5. Make authenticated browser requests
+### 4. Make authenticated browser requests
 
 Google sign-in starts with a normal navigation [described below](#google-only-signup-and-sign-in). For POST, PUT, PATCH and DELETE, fetch a CSRF token first. The starter uses [Spring Security CSRF protection](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html). Spring sets an HttpOnly cookie and returns the header value as plain text. Include credentials on both calls. This applies to login, registration, refresh, logout and your own API writes.
 
