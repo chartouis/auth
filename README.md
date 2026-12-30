@@ -163,7 +163,7 @@ All auth endpoints are under `/auth/**` and are public. The `/api/**` endpoints 
 | `POST` | `/auth/login`          | `{ "email", "password", "rememberMe" }`  | —               | `ACCESS_TOKEN`, `REFRESH_TOKEN`                            | Log in and receive tokens                    |
 | `POST` | `/auth/refresh`        | —                                        | `REFRESH_TOKEN` | `ACCESS_TOKEN` (+ new `REFRESH_TOKEN` if rotation enabled) | Refresh the access token                     |
 | `POST` | `/auth/refresh/logout` | —                                        | `REFRESH_TOKEN` | Clears `ACCESS_TOKEN`, `REFRESH_TOKEN`                     | Log out and revoke refresh token             |
-| `POST` | `/api/password`        | `{ "email", "password", "newPassword" }` | `REFRESH_TOKEN` | —                                                          | Change password (revokes all other sessions) |
+| `POST` | `/api/password`        | `{ "email", "password", "newPassword" }` | `ACCESS_TOKEN`  | —                                                          | Change password and revoke all refresh tokens |
 
 ### When `email-verification=true`
 
@@ -220,7 +220,7 @@ VerifyRefreshToken → IssueAccessToken → RotateRefreshToken
 **Change password**
 
 ```
-VerifyRefreshToken → ValidEmail → ValidPassword → VerifyCurrentPassword
+VerifyAccessToken → ValidEmail → ValidPassword → VerifyAccountAndCurrentPassword
                   → ChangePassword → RevokeAllRefreshTokens
 ```
 

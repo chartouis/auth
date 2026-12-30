@@ -153,7 +153,6 @@ public class AuthPipelineFactory {
 
     public AuthPipeline createChangePassword() {
         return new AuthPipeline()
-                .add(verifyRefreshTokenStage)
                 .add(validEmailStage)
                 .add(validPasswordStage)
                 .add(checkCredsAndCompare)

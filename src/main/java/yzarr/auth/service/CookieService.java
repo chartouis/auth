@@ -17,6 +17,10 @@ import yzarr.auth.model.enums.TokenType;
 @Slf4j
 public class CookieService {
 
+    private static final String REFRESH_PATH = "/auth/refresh";
+    private static final String ACCESS_PATH = "/api";
+    private static final String CHALLENGE_PATH = "/auth/verify/2fa/status";
+
     private final AuthProperties props;
 
     public CookieService(AuthProperties props) {
@@ -25,15 +29,15 @@ public class CookieService {
 
     public void setRefreshTokenCookie(String token, HttpServletResponse response, boolean rememberMe) {
         Long expiry = rememberMe ? props.getRefreshTokenExpiryMs() / 1000 : props.getShortAbsoluteExpiryMs() / 1000;
-        setCookie(token, response, TokenType.REFRESH_TOKEN.toString(), "/auth/refresh", expiry);
+        setCookie(token, response, TokenType.REFRESH_TOKEN.toString(), REFRESH_PATH, expiry);
     }
 
     public void setAccessTokenCookie(String token, HttpServletResponse response) {
-        setCookie(token, response, TokenType.ACCESS_TOKEN.toString(), "/api", props.getAccessTokenExpiryMs() / 1000);
+        setCookie(token, response, TokenType.ACCESS_TOKEN.toString(), ACCESS_PATH, props.getAccessTokenExpiryMs() / 1000);
     }
 
     public void setChallengeCookie(String token, HttpServletResponse response) {
-        setCookie(token, response, TokenType.CHALLENGE.toString(), "/auth/verify/2fa/status",
+        setCookie(token, response, TokenType.CHALLENGE.toString(), CHALLENGE_PATH,
                 props.getChallengeTokenExpiryMs() / 1000);
     }
 
@@ -86,18 +90,13 @@ public class CookieService {
         return null;
     }
 
-    private String clearCookieString(TokenType type) {
-        return ResponseCookie.from(type.toString(), "")
-                .httpOnly(props.isHttpOnly())
-                .secure(props.isSecure())
-                .path("/")
-                .maxAge(0)
-                .sameSite(props.getSameSite())
-                .build()
-                .toString();
-    }
-
     public void clearCookie(TokenType type, HttpServletResponse response) {
-        response.addHeader(HttpHeaders.SET_COOKIE, clearCookieString(type));
+        String path = switch (type) {
+            case ACCESS_TOKEN -> ACCESS_PATH;
+            case REFRESH_TOKEN -> REFRESH_PATH;
+            case CHALLENGE -> CHALLENGE_PATH;
+            default -> "/";
+        };
+        setCookie("", response, type.toString(), path, 0);
     }
 }

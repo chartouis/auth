@@ -38,7 +38,11 @@ public class AuthProperties {
 
     // Must be set in application.properties
     private String frontendUrl = "";
-    private String oauthRedirectUrl = frontendUrl;
+    private String oauthRedirectUrl;
+
+    public String getOauthRedirectUrl() {
+        return oauthRedirectUrl == null || oauthRedirectUrl.isBlank() ? frontendUrl : oauthRedirectUrl;
+    }
 
     private short minPasswordLength = 8;
 

@@ -38,6 +38,7 @@ class StarterAutoConfigurationTest {
             assertThat(ctx).hasSingleBean(TokenService.class);
 
             AuthProperties props = ctx.getBean(AuthProperties.class);
+            assertThat(props.getOauthRedirectUrl()).isEqualTo("http://localhost:3000");
             assertThat(props.getSmtpHost()).isEqualTo("smtp.gmail.com");
             assertThat(props.getSmtpPort()).isEqualTo(587);
             assertThat(props.isMailDebug()).isFalse();

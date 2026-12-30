@@ -16,6 +16,7 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 
+import yzarr.auth.model.requests.ChangePasswordRequest;
 import yzarr.auth.model.requests.LoginRequest;
 import yzarr.auth.model.requests.RegisterRequest;
 
@@ -187,7 +188,45 @@ class AuthFlowIntegrationTest extends BaseIntegrationTest {
                 Void.class);
 
         assertThat(logoutResp.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(logoutResp.getHeaders().get(HttpHeaders.SET_COOKIE).toString()).contains("Max-Age=0");
+        assertThat(logoutResp.getHeaders().get(HttpHeaders.SET_COOKIE))
+                .anySatisfy(h -> assertThat(h).startsWith("ACCESS_TOKEN=").contains("Path=/api;", "Max-Age=0"))
+                .anySatisfy(h -> assertThat(h).startsWith("REFRESH_TOKEN=").contains("Path=/auth/refresh;", "Max-Age=0"));
+    }
+
+    @Test
+    void changePassword_usesApiCookieAndCurrentPassword() {
+        RegisterRequest reg = new RegisterRequest();
+        reg.setEmail("change@test.com");
+        reg.setPassword("Password123!");
+        assertThat(rest().postForEntity("/auth/register", reg, Void.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        LoginRequest login = new LoginRequest();
+        login.setEmail(reg.getEmail());
+        login.setPassword(reg.getPassword());
+        var cookies = rest().postForEntity("/auth/login", login, Void.class).getHeaders().get(HttpHeaders.SET_COOKIE);
+        HttpHeaders headers = new HttpHeaders();
+        cookies.stream().filter(h -> h.contains("Path=/api;"))
+                .forEach(h -> headers.add(HttpHeaders.COOKIE, cookieHeaderValue(h)));
+
+        ChangePasswordRequest change = new ChangePasswordRequest();
+        change.setEmail(login.getEmail());
+        change.setNewPassword("NewPassword123!");
+        change.setPassword("Incorrect123!");
+        assertThat(rest().postForEntity("/api/password", new HttpEntity<>(change, headers), Void.class)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        change.setPassword(login.getPassword());
+        reg.setEmail("other-account@test.com");
+        assertThat(rest().postForEntity("/auth/register", reg, Void.class).getStatusCode()).isEqualTo(HttpStatus.OK);
+        change.setEmail(reg.getEmail());
+        assertThat(rest().postForEntity("/api/password", new HttpEntity<>(change, headers), Void.class)
+                .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        change.setEmail(login.getEmail());
+        var result = rest().postForEntity("/api/password", new HttpEntity<>(change, headers), Void.class);
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        login.setPassword(change.getNewPassword());
+        assertThat(rest().postForEntity("/auth/login", login, Void.class).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
